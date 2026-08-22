@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PS Now — Office File Agent</title>
+  <style>
+    :root{--ink:#172018;--muted:#667066;--paper:#f6f3e9;--card:#fffdf7;--green:#214b37;--gold:#c58b2a;--line:#d9d5c9;--red:#9d3328}
+    *{box-sizing:border-box} body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+    header{background:var(--green);color:white;padding:22px 5vw;display:flex;justify-content:space-between;align-items:center;box-shadow:0 3px 12px #0002}
+    h1{font-family:Georgia,serif;margin:0;font-size:28px}.seal{width:44px;height:44px;border:2px solid #e4c98e;border-radius:50%;display:grid;place-items:center;color:#e4c98e;font-weight:800}
+    main{max-width:1180px;margin:28px auto;padding:0 20px;display:grid;grid-template-columns:1fr 1fr;gap:20px}.wide{grid-column:1/-1}
+    section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 8px 24px #32402d0b}
+    h2{font:700 20px Georgia,serif;margin:0 0 14px}label{font-weight:650;display:block;margin-bottom:7px}
+    input,textarea,button{font:inherit}input[type=file],textarea{width:100%;border:1px solid var(--line);background:white;border-radius:9px;padding:12px}textarea{min-height:105px;resize:vertical}
+    button{border:0;border-radius:9px;background:var(--green);color:white;padding:10px 16px;font-weight:700;cursor:pointer}button.secondary{background:#705b31}button.danger{background:var(--red)}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.status{color:var(--muted);margin-top:10px;white-space:pre-wrap}.result{margin-top:14px;padding:13px;background:#f1eee3;border-radius:9px;max-height:380px;overflow:auto;white-space:pre-wrap}
+    table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#e6eee7}.hidden{display:none}@media(max-width:760px){main{grid-template-columns:1fr}.wide{grid-column:auto}}
+  </style>
+</head>
+<body>
+<header><div><h1>PS Now</h1><div>Digital receipt, dispatch and office-file assistant</div></div><div class="seal">PS</div></header>
+<main>
+  <section>
+    <h2>Receive a file</h2>
+    <form id="uploadForm">
+      <label for="document">PDF, image, DOCX, text, Markdown or CSV</label>
+      <input id="document" name="document" type="file" required accept=".pdf,.png,.jpg,.jpeg,.docx,.txt,.md,.csv">
+      <div class="row" style="margin-top:12px"><button>Read and diary file</button><button type="button" class="secondary" onclick="setupNotion()">Check Notion setup</button></div>
+    </form>
+    <div id="uploadStatus" class="status"></div><pre id="uploadResult" class="result hidden"></pre>
+  </section>
+  <section>
+    <h2>Ask the office agent</h2>
+    <textarea id="agentMessage" placeholder="Examples: Bring all pending files from Accounts. Read file 123 and summarize it. Send file 123 to the Section Officer."></textarea>
+    <div class="row" style="margin-top:12px"><button onclick="askAgent()">Run instruction</button></div>
+    <div id="agentStatus" class="status"></div><pre id="agentResult" class="result hidden"></pre>
+  </section>
+  <section class="wide">
+    <div class="row" style="justify-content:space-between"><h2>File register</h2><button onclick="loadDocuments()">Refresh</button></div>
+    <div style="overflow:auto"><table><thead><tr><th>File</th><th>Reference</th><th>Department</th><th>Desk</th><th>Status</th><th>Priority</th></tr></thead><tbody id="documentsBody"></tbody></table></div>
+  </section>
+  <section class="wide">
+    <div class="row" style="justify-content:space-between"><h2>Pending approvals</h2><button onclick="loadApprovals()">Refresh</button></div>
+    <div style="overflow:auto"><table><thead><tr><th>Action</th><th>Document</th><th>Destination / status</th><th>Reason</th><th>Decision</th></tr></thead><tbody id="approvalsBody"></tbody></table></div>
+  </section>
+</main>
+<script>
+const apiKey = new URLSearchParams(location.search).get('key') || localStorage.getItem('psnow-key') || '';
+const headers = {'Content-Type':'application/json', ...(apiKey?{'X-API-Key':apiKey}:{})};
+async function jsonFetch(url, options={}){const r=await fetch(url,{...options,headers:{...headers,...(options.headers||{})}});const d=await r.json();if(!r.ok)throw new Error(d.error+(d.details?' — '+d.details:''));return d}
+function show(id,data){const el=document.getElementById(id);el.classList.remove('hidden');el.textContent=JSON.stringify(data,null,2)}
+document.getElementById('uploadForm').onsubmit=async e=>{e.preventDefault();const s=document.getElementById('uploadStatus');s.textContent='Reading and processing…';const fd=new FormData(e.target);try{const r=await fetch('/upload',{method:'POST',headers:apiKey?{'X-API-Key':apiKey}:{},body:fd});const d=await r.json();if(!r.ok)throw new Error(d.error);s.textContent='File entered successfully.';show('uploadResult',d);loadDocuments()}catch(err){s.textContent='Error: '+err.message}};
+async function setupNotion(){try{show('uploadResult',await jsonFetch('/api/setup',{method:'POST'}))}catch(e){document.getElementById('uploadStatus').textContent='Error: '+e.message}}
+async function askAgent(){const s=document.getElementById('agentStatus');s.textContent='Working…';try{const d=await jsonFetch('/api/agent',{method:'POST',body:JSON.stringify({message:document.getElementById('agentMessage').value})});s.textContent=d.mode==='approval_required'?'Waiting for human approval.':'Done.';show('agentResult',d);loadDocuments();loadApprovals()}catch(e){s.textContent='Error: '+e.message}}
+async function loadDocuments(){try{const d=await jsonFetch('/api/documents');document.getElementById('documentsBody').innerHTML=d.documents.map(x=>`<tr><td>${esc(x.title)}</td><td>${esc(x['Reference No'])}</td><td>${esc(x.Department)}</td><td>${esc(x['Current Desk'])}</td><td><span class="pill">${esc(x.Status)}</span></td><td>${esc(x.Priority)}</td></tr>`).join('')||'<tr><td colspan="6">No files</td></tr>'}catch(e){console.error(e)}}
+async function loadApprovals(){try{const d=await jsonFetch('/api/approvals?status=Pending');document.getElementById('approvalsBody').innerHTML=d.approvals.map(x=>`<tr><td>${esc(x.Action)}</td><td>${esc(x['Document Page ID'])}</td><td>${esc(x['Target Desk']||x['Target Status'])}</td><td>${esc(x.Reason)}</td><td><button onclick="decide('${x.id}','approve')">Approve</button> <button class="danger" onclick="decide('${x.id}','reject')">Reject</button></td></tr>`).join('')||'<tr><td colspan="5">No pending approvals</td></tr>'}catch(e){console.error(e)}}
+async function decide(id,decision){try{await jsonFetch(`/api/approvals/${id}/decision`,{method:'POST',body:JSON.stringify({decision})});loadApprovals();loadDocuments()}catch(e){alert(e.message)}}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+loadDocuments();loadApprovals();
+</script>
+</body></html>

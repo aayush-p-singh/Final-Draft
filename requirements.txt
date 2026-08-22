@@ -1,0 +1,8 @@
+Flask>=3.0,<4
+python-dotenv>=1.0,<2
+requests>=2.31,<3
+pypdf>=6.0,<7
+python-docx>=1.1,<2
+sarvamai>=0.1
+waitress>=3.0,<4
+pytest>=8.0,<9
